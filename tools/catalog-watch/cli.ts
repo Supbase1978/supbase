@@ -38,6 +38,7 @@ import type { ProductClassification } from "./normalize.ts";
 import { probeSource } from "./probe.ts";
 import { createBrowserFetcher } from "./browser-fetch.ts";
 import { createRenderFetcher } from "./render.ts";
+import { boardTypesFromRangeOfUse } from "./usage-rating.ts";
 import { planSpecFill, SPEC_FIELDS, type SpecField, type SpecValues } from "./backfill-specs.ts";
 import {
   formatIncompleteReport,
@@ -163,6 +164,11 @@ Parancsok:
                                     jelöltekre (a crawl csak új jelöltet ír).
                                     Csak ÜRES mezőt tölt, meglévőt nem ír
                                     felül. Alapból DRY-RUN; --apply ír.
+  backfill-categories --brand N    KATEGÓRIA-pótlás a gyártói „Range of Use"
+      [--apply] [--limit N]        csillagozásból (Indiana) az ÉLŐ sorokra és a
+      [--delay MS]                 FÜGGŐ jelöltekre. Csak HOZZÁAD: meglévő
+                                    kategóriát nem vesz el, a fő típust nem
+                                    írja át. Alapból DRY-RUN; --apply ír.
   backfill-images [--apply]        TERMÉKKÉP-visszatöltés a már élő sorokra.
       [--all] [--limit N]           A crawl a JELÖLTET írja, a jóváhagyott
       [--brand N] [--refetch]
@@ -2106,6 +2112,8 @@ async function main(): Promise<void> {
       break;
     case "backfill-specs":
       return commandBackfillSpecs(args);
+    case "backfill-categories":
+      return commandBackfillCategories(args);
     case "list-incomplete":
       return commandListIncomplete(args);
     default:
@@ -2266,6 +2274,133 @@ async function commandBackfillSpecs(args: Args): Promise<void> {
     await renderer.close();
   }
   console.log(`\n${filled} sor ${apply ? "frissítve" : "frissülne"}, ${untouched} marad üresen.`);
+  if (!apply) console.log("(semmi nem íródott az adatbázisba — írni: --apply)");
+}
+
+/**
+ * KATEGÓRIA-PÓTLÁS a gyártói „Range of Use" csillagozásból (2026-12-04).
+ *
+ * A crawl csak ÚJ jelöltet ír, a meglévő sorok/jelöltek kategóriája ezért nem
+ * frissül, amikor egy új módszer (rangeOfUse) megjelenik. Ez a parancs a sor
+ * SAJÁT forrás-oldalát olvassa újra, és csak HOZZÁAD: a moderátor által
+ * választott kategóriát nem veszi el, a fő típust (`board_type`) nem írja át.
+ */
+async function commandBackfillCategories(args: Args): Promise<void> {
+  const brand = flag(args, "brand");
+  if (!brand) throw new Error("Kötelező: --brand <gyártó>.");
+  const apply = flag(args, "apply") === "true";
+  const limit = flagNumber(args, "limit");
+  const delayMs = flagNumber(args, "delay") ?? DEFAULT_MIN_DELAY_MS;
+  const client = connect();
+
+  type Target = {
+    kind: "board" | "candidate";
+    id: string;
+    name: string;
+    url: string;
+    current: string[];
+    extracted?: Record<string, unknown>;
+  };
+  const targets: Target[] = [];
+
+  const { data: boardRows, error: boardError } = await client
+    .from("boards")
+    .select("id, model_name, kind, board_type, board_types, brand:brands!inner(name)")
+    .ilike("brand.name", brand);
+  if (boardError) throw new Error(`boards olvasás: ${boardError.message}`);
+  const boards = (boardRows ?? []).filter((row) => row.kind === "board");
+  const links = await listCandidatesForBoards(client, boards.map((row) => row.id as string));
+  for (const row of boards) {
+    const link = links.find(
+      (entry) => entry.boardId === row.id && entry.url && ["approved", "merged"].includes(entry.status),
+    );
+    if (!link?.url) continue;
+    const types = (row.board_types ?? []) as string[];
+    targets.push({
+      kind: "board",
+      id: row.id as string,
+      name: row.model_name as string,
+      url: link.url,
+      current: types.length > 0 ? types : [row.board_type as string],
+    });
+  }
+
+  const { data: candRows, error: candError } = await client
+    .from("catalog_candidates")
+    .select("id, url, extracted")
+    .eq("status", "pending");
+  if (candError) throw new Error(`catalog_candidates olvasás: ${candError.message}`);
+  for (const row of candRows ?? []) {
+    const extracted = (row.extracted ?? {}) as Record<string, unknown>;
+    if (String(extracted.brandName ?? "").toLowerCase() !== brand.toLowerCase()) continue;
+    if (typeof row.url !== "string") continue;
+    const existing = ((extracted.boardTypes ?? []) as { type: string }[]).map((entry) => entry.type);
+    targets.push({
+      kind: "candidate",
+      id: row.id as string,
+      name: String(extracted.modelName ?? ""),
+      url: row.url,
+      current: existing,
+      extracted,
+    });
+  }
+
+  const selected = limit === undefined ? targets : targets.slice(0, limit);
+  console.log(`${apply ? "" : "[DRY-RUN] "}${selected.length} sor (${brand}) — oldalanként 1 lekérés…\n`);
+
+  const cache = new Map<string, string[]>();
+  let changed = 0;
+  let unchanged = 0;
+  for (const target of selected) {
+    if (!cache.has(target.url)) {
+      await sleep(delayMs);
+      const page = await fetchOrNull(target.url);
+      cache.set(target.url, page && page.status < 400 ? boardTypesFromRangeOfUse(page.text) : []);
+    }
+    const found = cache.get(target.url) ?? [];
+    const added = found.filter((type) => !target.current.includes(type));
+    const label = target.kind === "board" ? "ÉLŐ" : "jelölt";
+    if (found.length === 0) {
+      unchanged += 1;
+      console.log(`  – ${label} ${target.name}: nincs Range of Use adat`);
+      continue;
+    }
+    if (added.length === 0) {
+      unchanged += 1;
+      console.log(`  = ${label} ${target.name}: már megvan (${found.join(", ")})`);
+      continue;
+    }
+    changed += 1;
+    console.log(
+      `  ✓ ${label} ${target.name}: ${target.current.join(", ") || "—"} → ` +
+        `${[...target.current, ...added].join(", ")}`,
+    );
+    if (!apply) continue;
+    if (target.kind === "board") {
+      const { error } = await client
+        .from("boards")
+        .update({ board_types: [...target.current, ...added] })
+        .eq("id", target.id);
+      if (error) throw new Error(`boards update: ${error.message}`);
+    } else {
+      const existing = (target.extracted?.boardTypes ?? []) as { type: string; source: string }[];
+      const merged = [...existing, ...added.map((type) => ({ type, source: "rangeOfUse" }))];
+      const first = merged[0];
+      const { error } = await client
+        .from("catalog_candidates")
+        .update({
+          extracted: {
+            ...target.extracted,
+            boardType: target.extracted?.boardType ?? first?.type ?? null,
+            boardTypeSource: target.extracted?.boardTypeSource ?? first?.source ?? null,
+            boardTypes: merged,
+          },
+        })
+        .eq("id", target.id);
+      if (error) throw new Error(`catalog_candidates update: ${error.message}`);
+    }
+  }
+  console.log(`\n${changed} sor ${apply ? "frissítve" : "frissülne"}, ${unchanged} változatlan.`);
   if (!apply) console.log("(semmi nem íródott az adatbázisba — írni: --apply)");
 }
 
