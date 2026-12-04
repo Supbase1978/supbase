@@ -8,6 +8,7 @@ import {
   findModelCode,
   findProductImage,
   boardTypesFromRangeOfUse,
+  isSurfboardRangeOfUse,
   parseRangeOfUse,
   parseUsageRatings,
 } from "./usage-rating.ts";
@@ -424,5 +425,25 @@ describe("boardTypesFromRangeOfUse", () => {
 
   it("fül nélküli oldalra üres lista", () => {
     expect(boardTypesFromRangeOfUse("<html><body>Allround *****</body></html>")).toEqual([]);
+  });
+});
+
+describe("isSurfboardRangeOfUse", () => {
+  it("`Surfer Level` + Wavepool/Ocean → szörfdeszka (Surf Hardboard)", () => {
+    const html = rangeTab(
+      "<p>Range of Use: <br /> Wavepool **** <br /> Ocean ***** <br /> Prone <br /> Surfer Level: <br /> Beginner <br /> Advanced ***</p>",
+    );
+    expect(isSurfboardRangeOfUse(html)).toBe(true);
+  });
+
+  it("a Wave Carbon (Surf *****, de `Paddler Level`) SUP marad", () => {
+    const html = rangeTab(
+      "<p>Range of Use: <br /> Allround <br /> Surf ***** <br /> Paddler Level: <br /> Advanced *** <br /> Professional *****</p>",
+    );
+    expect(isSurfboardRangeOfUse(html)).toBe(false);
+  });
+
+  it("fül nélküli oldal nem szörfdeszka", () => {
+    expect(isSurfboardRangeOfUse("<html></html>")).toBe(false);
   });
 });

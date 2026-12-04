@@ -44,6 +44,7 @@ import {
   fetchShopifyCollectionIds,
   fetchShopifyCollectionTypes,
 } from "./shopify.ts";
+import { isSurfboardRangeOfUse } from "./usage-rating.ts";
 import { parseSitemap, selectProductUrls } from "./sitemap.ts";
 import { fieldCoverage, findSuspicions } from "./suspicion.ts";
 import { mergeSpecTables, normalizeSizeKey } from "./spec-table.ts";
@@ -711,6 +712,9 @@ export function extractPageProducts(
   const text = overrideText ?? htmlToText(html);
   const product = extractProduct(node, url, text, config.defaultBrandName ?? null);
   if (product === null) return [];
+  // A gyártó saját „Range of Use" füle szerint SZÖRFDESZKA (Surfer Level) → nem
+  // gyűjtjük (2026-08-19-i döntés: a katalógus SUP-okra fókuszál).
+  if (config.categoryMethods?.includes("rangeOfUse") && isSurfboardRangeOfUse(html)) return [];
   return [
     applyCategoryMethods(product, config.categoryMethods, {
       html,

@@ -486,3 +486,17 @@ export function boardTypesFromRangeOfUse(html: string): BoardType[] {
   }
   return types;
 }
+
+/**
+ * SZÖRFDESZKA-e (nem SUP) a „Range of Use" fül szerint? (2026-12-04)
+ *
+ * A gyártó a szörfdeszkáknál MÁS szint-címkét ír: `Surfer Level:` (a SUP-oknál
+ * `Paddler Level:`), és más használat-készletet (Wavepool/Ocean/Prone). Élesben
+ * mérve (3 oldal): Surf Hardboard, Shortboard, Surf Inflatable Mini Malibu →
+ * `Surfer Level`. A „Wave Carbon" ezzel szemben `Paddler Level`-t ír, és a
+ * leírása kimondja: „a SUP board built for wave riding" — az SUP, marad.
+ */
+export function isSurfboardRangeOfUse(html: string): boolean {
+  const text = rangeOfUseText(html);
+  return /\bSurfer\s+Level\b/i.test(text) && !/\bPaddler\s+Level\b/i.test(text);
+}
