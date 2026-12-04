@@ -24,6 +24,7 @@ import { decodeEntities, htmlToText } from "./html.ts";
 import { findProductNodes, pickPrimaryProduct } from "./jsonld.ts";
 import { matchCandidate } from "./match.ts";
 import {
+  applyCategoryMethods,
   classifyProduct,
   dimensionsAreCoherent,
   extractProduct,
@@ -709,7 +710,16 @@ export function extractPageProducts(
   if (node === null) return [];
   const text = overrideText ?? htmlToText(html);
   const product = extractProduct(node, url, text, config.defaultBrandName ?? null);
-  return product === null ? [] : [product];
+  if (product === null) return [];
+  return [
+    applyCategoryMethods(product, config.categoryMethods, {
+      html,
+      pageText: text,
+      sourceUrl: url,
+      categoryClass: config.categoryClass,
+      boardTypeByUrl: config.boardTypeByUrl ?? {},
+    }),
+  ];
 }
 
 /**

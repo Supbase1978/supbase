@@ -7,6 +7,8 @@ import {
   boardTypeFromUsage,
   findModelCode,
   findProductImage,
+  boardTypesFromRangeOfUse,
+  parseRangeOfUse,
   parseUsageRatings,
 } from "./usage-rating.ts";
 
@@ -360,5 +362,67 @@ describe("findProductImage — a két nézetes render többféle néven", () => 
       <img src="https://x.com/FANATIC-SUP_2025_Viper_Air_SLT_Top_Bottom_2500x2500px.png">
     `;
     expect(findProductImage(page, "Viper Air")).toContain("Top_Bottom");
+  });
+});
+
+/**
+ * ÉLESBEN MÁSOLT „Range of Use" blokkok (indiana-paddlesurf.com, 2026-12-04).
+ * A markup oldalanként más — ezért van külön eset mindegyik alakra.
+ */
+function rangeTab(inner: string): string {
+  return `<div class="data item content " id="range.tab" data-role="content"> ${inner} </div>`;
+}
+
+describe("boardTypesFromRangeOfUse", () => {
+  it("Heavy Duty Rent & Station: Allround 5, Yoga 4 → mindkettő, erősségi sorrendben", () => {
+    const html = rangeTab(
+      "<p><strong>Range of Use and Level:</strong> <p>Range of Use: <br /> Allround ***** <br /> Yoga/Fitness **** <br /> Tour <br /> Race <br /> Whitewater * <br /> Surf <br /> <br /> Paddler Level: <br /> Beginner ***** <br /> Advanced ** <br /> Professional</p>",
+    );
+    expect(boardTypesFromRangeOfUse(html)).toEqual(["allround", "yoga"]);
+  });
+
+  it("12.6 Touring: Tour 5, a 2 csillagos Allround/Yoga NEM kerül be", () => {
+    const html = rangeTab(
+      "<p>Range of Use and Level:</p> <p> <br /> Allround ** <br /> Yoga/Pilates ** <br /> Tour ***** <br /> <br /> Paddler Level: <br /> Beginner **** <br /> Advanced ***** <br /> Professional ***</p>",
+    );
+    expect(boardTypesFromRangeOfUse(html)).toEqual(["touring"]);
+  });
+
+  it("River: Whitewater 5 → river; a 3 csillagos Tour kimarad, a Wave nem a mi taxonómiánk", () => {
+    const html = rangeTab(
+      "<p>Allround ** <br /> Yoga/Pilates ** <br /> Tour *** <br /> Whitewater ***** <br /> Wave * </p> <p> Paddler Level: <br /> Beginner *** </p>",
+    );
+    expect(boardTypesFromRangeOfUse(html)).toEqual(["river"]);
+    expect(parseRangeOfUse(html).find((r) => r.label === "Wave")?.type).toBeNull();
+  });
+
+  it("a `●` jelölőt is csillagnak veszi, az `OOOOO` (üres) 0 — és a szint-sor ELŐL áll (Dragon)", () => {
+    const html = rangeTab(
+      "<p>Paddler Level: Beginner ●●●●● Advanced ●●●●● Professional ●●●●● </p> <p>Allround ●●●●● Yoga/Fitness OOOOO Tour ●●●●●</p>",
+    );
+    expect(boardTypesFromRangeOfUse(html)).toEqual(["allround", "touring"]);
+  });
+
+  it("Wing-deszka: a Wind/Wing 5 csillag nem kategória, az Allround 5 igen", () => {
+    const html = rangeTab(
+      "<p>Range of Use: <br /> Allround ***** <br /> Yoga/Fitness *** <br /> Tour ** <br /> Race <br /> Whitewater *** <br /> Surf ** <br /> Wind ***** <br /> Wing ***** <br /> <br /> Paddler Level: <br /> Beginner *****</p>",
+    );
+    expect(boardTypesFromRangeOfUse(html)).toEqual(["allround"]);
+  });
+
+  it("ha SEMMI nem éri el a 4 csillagot, a legerősebb csoport marad", () => {
+    const html = rangeTab("<p>Allround *** <br /> Yoga/Fitness ** <br /> Tour ***</p>");
+    expect(boardTypesFromRangeOfUse(html)).toEqual(["allround", "touring"]);
+  });
+
+  it("szörf-készlet (Wavepool/Ocean) → nincs találat: a katalógus nem gyűjti", () => {
+    const html = rangeTab(
+      "<p>Range of Use: <br /> Wavepool ***** <br /> Static <br /> Ocean ***** <br /> Prone ** <br /> Surfer Level: <br /> Beginner *****</p>",
+    );
+    expect(boardTypesFromRangeOfUse(html)).toEqual([]);
+  });
+
+  it("fül nélküli oldalra üres lista", () => {
+    expect(boardTypesFromRangeOfUse("<html><body>Allround *****</body></html>")).toEqual([]);
   });
 });

@@ -390,3 +390,99 @@ export function boardTypesFromCategoryLine(text: string): BoardType[] {
   }
   return found.sort((a, b) => a.at - b.at).map((f) => f.type);
 }
+
+/**
+ * INDIANA „RANGE OF USE" — a gyártó saját, CSILLAGOZOTT használat-értékelése
+ * (2026-12-04, felhasználói kérés: „ne nekem kelljen minden modellre kiolvasnom").
+ *
+ * A termékoldal `#range.tab` füle a spec-tábla UTÁN áll, és minden használati
+ * módot 0–5 csillaggal értékel, plusz az evezős szintjét:
+ *
+ *   Range of Use: Allround ***** · Yoga/Fitness **** · Tour · Race · Whitewater *
+ *   Paddler Level: Beginner ***** · Advanced ** · Professional
+ *
+ * ÉLESBEN MÉRT ALAKVÁLTOZATOK (kilenc oldalon, 2026-12-04) — a markup oldalanként más:
+ *   - a jelölő `*` vagy `●` (a „kitöltetlen" `OOOOO` betű, nem jelölő),
+ *   - a címke `Yoga/Fitness` vagy `Yoga/Pilates`, a kettőspont néha hiányzik,
+ *   - a szint-sor néha ELŐL áll (Dragon: „Paddler Level: … ●●●●● Allround …"),
+ *   - a `Race`/`Tour` stb. csillag nélkül = 0 (nem alkalmas),
+ *   - a szörf-deszkáknál MÁS a készlet (Wavepool/Ocean/Prone) — azokat a
+ *     katalógus nem gyűjti, itt nincs találat.
+ * Ezért NEM szerkezetre, hanem ismert CÍMKÉKRE illesztünk, és a szint-címkék
+ * (Beginner/Advanced/Professional) nincsenek a listán, tehát nem zavarnak.
+ */
+export interface RangeOfUseRating {
+  label: string;
+  stars: number;
+  /** A mi kategóriánk; `null`, ha nem SUP-használat (szél/wing/szörf-készlet). */
+  type: BoardType | null;
+}
+
+const RANGE_LABELS: [pattern: RegExp, type: BoardType | null][] = [
+  [/^allround$/i, "allround"],
+  [/^(?:yoga|fitness|pilates)/i, "yoga"],
+  [/^tour(?:ing)?$/i, "touring"],
+  [/^race$/i, "race"],
+  [/^whitewater$/i, "river"],
+  // Ismert, de NEM a mi taxonómiánk: szél-/szörf-készlet.
+  [/^(?:wave|surf|wind|wing|wavepool|ocean|static|wakesurf|prone|kitesurf)$/i, null],
+];
+
+const RANGE_LABEL_SCAN =
+  /\b(allround|yoga\s*\/\s*(?:fitness|pilates)|yoga|fitness|pilates|touring|tour|race|whitewater|wavepool|wakesurf|kitesurf|wave|surf|wind|wing|ocean|static|prone)\b[\s:]*([*●•]{0,5})/gi;
+
+/** A „Range of Use" fül tisztított szövege, vagy üres, ha az oldalon nincs. */
+export function rangeOfUseText(html: string): string {
+  const start = html.search(/id=["']range\.tab["']/i);
+  if (start < 0) return "";
+  const rest = html.slice(start);
+  // A fül tartalma a következő fülig / záró blokkig tart; a `</div>` elég, mert
+  // a tartalom egyszerű bekezdés + <br> (élesben mérve).
+  const end = rest.search(/<\/div>/i);
+  const block = end < 0 ? rest : rest.slice(0, end);
+  return block
+    .replace(/<br\s*\/?>|<\/p>/gi, " | ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parseRangeOfUse(html: string): RangeOfUseRating[] {
+  const text = rangeOfUseText(html);
+  if (text === "") return [];
+  const ratings: RangeOfUseRating[] = [];
+  for (const match of text.matchAll(RANGE_LABEL_SCAN)) {
+    const label = (match[1] ?? "").replace(/\s+/g, "");
+    const found = RANGE_LABELS.find(([pattern]) => pattern.test(label));
+    if (found === undefined) continue;
+    ratings.push({ label, stars: (match[2] ?? "").length, type: found[1] });
+  }
+  return ratings;
+}
+
+/**
+ * A gyártó által LEGALÁBB ennyi csillaggal értékelt használat „mire való".
+ * Négy csillag = a gyártó kifejezetten ajánlja; az 1–3 csillag „megy rá, de
+ * nem erre való" (Whitewater * egy túradeszkán), azt nem vesszük fel.
+ */
+export const RANGE_OF_USE_MIN_STARS = 4;
+
+/**
+ * A kategóriák, erősségi sorrendben (a legtöbb csillag az első → ez lesz a
+ * `board_type`). Ha egyik sem éri el a küszöböt, a LEGERŐSEBB csoport marad —
+ * a gyártó akkor sem mond mást, csak óvatosabb. Csillag nélküli (0) nem kerül be.
+ */
+export function boardTypesFromRangeOfUse(html: string): BoardType[] {
+  const rated = parseRangeOfUse(html).filter(
+    (r): r is RangeOfUseRating & { type: BoardType } => r.type !== null && r.stars > 0,
+  );
+  if (rated.length === 0) return [];
+  const threshold = Math.min(RANGE_OF_USE_MIN_STARS, Math.max(...rated.map((r) => r.stars)));
+  const types: BoardType[] = [];
+  // Stabil rendezés: azonos csillagnál az oldal sorrendje marad.
+  for (const r of [...rated].sort((a, b) => b.stars - a.stars)) {
+    if (r.stars >= threshold && !types.includes(r.type)) types.push(r.type);
+  }
+  return types;
+}

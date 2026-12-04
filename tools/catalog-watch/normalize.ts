@@ -3005,6 +3005,38 @@ function runCategoryMethods(
 }
 
 /**
+ * A recept kategória-módszerei a JSON-LD ÁGON is (2026-12-04, Indiana).
+ *
+ * MIÉRT KELL: a módszer-lista eddig csak a `htmlOnly` ágon élt. Az Indiana
+ * JSON-LD-s forrás (a modellnév, a kép és a készlet onnan jön), a „Range of
+ * Use" füle viszont CSAK a nyers HTML-ben van — a `htmlOnly`-ra váltás a
+ * modellnevet („… Paddle & Surf" utótag), a készletet és a képet is megváltoztatta
+ * volna. Így a JSON-LD kinyerés változatlan marad, és csak a KATEGÓRIA bővül.
+ *
+ * VISELKEDÉS-ŐRZŐ: lista nélkül a termék érintetlen; ha a módszerek nem
+ * találnak semmit, a JSON-LD ág saját tippje marad.
+ */
+export function applyCategoryMethods(
+  product: ExtractedProduct,
+  methodNames: readonly string[] | undefined,
+  ctx: Omit<MethodContext, "rawTitle" | "description"> & { description?: string },
+): ExtractedProduct {
+  if (!methodNames || methodNames.length === 0) return product;
+  const found = runCategoryMethods(selectCategoryMethods(methodNames), {
+    ...ctx,
+    rawTitle: product.rawTitle,
+    description: ctx.description ?? "",
+  });
+  if (found.boardTypes.length === 0) return product;
+  return {
+    ...product,
+    boardType: found.boardType,
+    boardTypeSource: found.boardTypeSource,
+    boardTypes: found.boardTypes,
+  };
+}
+
+/**
  * A KATEGÓRIA FORRÁSA — a moderátornak szól (felhasználói kérés, 2026-08-21).
  *
  * MIÉRT KELL: a moderációs felület eddig csak a VÉGEREDMÉNYT mutatta, azt is

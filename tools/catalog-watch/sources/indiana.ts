@@ -16,6 +16,7 @@ export const recipe: SourceRecipe = {
       "notes": "F2.1 folytatás — inflatable/wave SUP-ok gazdag metrikus spec-cel; CHF-ár szándékosan nem HUF, priceHuf null marad",
       "sitemapUrl": "https://indiana-paddlesurf.com/pub/sitemap_b2c_en_ch.xml",
       "defaultBrandName": "Indiana",
+      "categoryMethods": ["pinnedUrl", "rangeOfUse", "nameAndUrl"],
       "excludeUrlPatterns": [
           "indiana-check-storeview",
           "indiana-impressum",

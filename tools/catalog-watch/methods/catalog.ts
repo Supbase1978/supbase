@@ -12,6 +12,8 @@ import {
   boardTypeFromDescription,
   boardTypeFromUsage,
   boardTypesFromCategoryLine,
+  boardTypesFromRangeOfUse,
+  rangeOfUseText,
 } from "../usage-rating.ts";
 import type { BoardType } from "../types.ts";
 import {
@@ -114,6 +116,17 @@ export function buildCategoryMethods(helpers: NormalizeHelpers): CategoryMethod[
         // terméket — ez a módszer csak annyit mond, hogy nincs találata.
         if (usage === null || usage === "surf") return NO_MATCH;
         return one(usage, "használat-sávok");
+      },
+    },
+    {
+      name: "rangeOfUse",
+      describe: `A gyártó CSILLAGOZOTT „Range of Use" füle (Indiana: Allround *****,
+        Yoga/Fitness ****, Tour, Whitewater *). A ≥4 csillagos használatok
+        kerülnek be, erősségi sorrendben; a szint-sor (Beginner/Advanced) nem
+        kategória. Címkézett gyártói állítás, ezért a névből tippelők ELŐTT áll.`,
+      run: (ctx) => {
+        const types = boardTypesFromRangeOfUse(ctx.html);
+        return types.length === 0 ? NO_MATCH : { types, evidence: snippet(rangeOfUseText(ctx.html), 160) };
       },
     },
     {
