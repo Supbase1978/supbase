@@ -10,6 +10,7 @@ import {
   boardTypesFromRangeOfUse,
   isSurfboardRangeOfUse,
   parseRangeOfUse,
+  rangeOfUseText,
   parseUsageRatings,
 } from "./usage-rating.ts";
 
@@ -425,6 +426,15 @@ describe("boardTypesFromRangeOfUse", () => {
 
   it("fül nélküli oldalra üres lista", () => {
     expect(boardTypesFromRangeOfUse("<html><body>Allround *****</body></html>")).toEqual([]);
+  });
+});
+
+describe("rangeOfUseText", () => {
+  it("nem viszi magával a nyitó tag maradékát", () => {
+    const text = rangeOfUseText(rangeTab("<p>Tour *****</p>"));
+    expect(text).not.toContain("range.tab");
+    expect(text).not.toContain("data-role");
+    expect(text).toContain("Tour *****");
   });
 });
 

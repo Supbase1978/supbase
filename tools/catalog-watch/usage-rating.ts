@@ -435,7 +435,10 @@ const RANGE_LABEL_SCAN =
 export function rangeOfUseText(html: string): string {
   const start = html.search(/id=["']range\.tab["']/i);
   if (start < 0) return "";
-  const rest = html.slice(start);
+  // A nyitó tag maradékát (`id="range.tab" data-role="content">`) levágjuk: a
+  // találat az attribútumra mutat, nem a tag elejére, és a szöveg elejére kerülne.
+  const afterTag = html.indexOf(">", start);
+  const rest = html.slice(afterTag < 0 ? start : afterTag + 1);
   // A fül tartalma a következő fülig / záró blokkig tart; a `</div>` elég, mert
   // a tartalom egyszerű bekezdés + <br> (élesben mérve).
   const end = rest.search(/<\/div>/i);
