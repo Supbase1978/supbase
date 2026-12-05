@@ -35,3 +35,7 @@ Kezdők_tanácsok/SUP adatok*.docx
 # Személyes/vállalkozói adatok — a jogi oldalakra az `entity.ts`-en át kerülnek,
 # a nyers jegyzet nem tartozik a repóba.
 vállalkozói adatok.md
+
+# Mélykutatások (helyi munkaanyag)
+/reports/
+/research_notes/
