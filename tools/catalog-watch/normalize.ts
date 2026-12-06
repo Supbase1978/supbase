@@ -592,6 +592,10 @@ const SPEC_LABELS = {
     // „Max User Weight"), az „item weight" viszont egyértelműen a termék
     // saját tömege — és nem ütközik a szomszédos „Package Weight"-tel.
     "item weight",
+    // Élesben mért címke (indiana-paddlesurf.com Specifications fül, 2026-12-06):
+    // „Product weight: 13 kg", a teherbírás ugyanott „Rec. rider weight (kg)"
+    // — abba a „product" szó nem fér bele, ezért nincs ütközés.
+    "product weight",
     // Élesben mért címke (boteboard.com, 2026-08-29): „Avg. Weight: 20 LBS" —
     // a gyártó a deszka saját tömegét ÁTLAGKÉNT közli (a kézi ragasztás miatt
     // modellenként szór). Ugyanazon a lapon áll a „Loaded Bag Weight: 29 LBS"
