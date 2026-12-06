@@ -1973,3 +1973,48 @@ describe("geometriailag lehetetlen keresztmetszet eldobása", () => {
     expect(specs.thicknessCm).toBe(15);
   });
 });
+
+describe("Indiana Specifications fül: Product weight + Rec. rider weight (kg)", () => {
+  const spec = (rider: string) =>
+    [
+      "Length CM: 365.8 cm",
+      "Volume L: 228 L",
+      "Product weight: 12.5 kg",
+      rider,
+      "Related products",
+    ].join("\n");
+
+  it("a Product weight címke a deszka súlya", () => {
+    expect(parseSpecsFromText(spec("Rec. rider weight (kg): 60-110")).weightKg).toBe(12.5);
+  });
+
+  it("a címkében álló (kg) egység mellett a csupasz tartomány felső határa a teherbírás", () => {
+    expect(parseSpecsFromText(spec("Rec. rider weight (kg): 60-110")).maxLoadKg).toBe(110);
+  });
+
+  it("a kiírt kg-os alak változatlanul működik", () => {
+    expect(parseSpecsFromText(spec("Rec. rider weight (kg): 50-90 kg")).maxLoadKg).toBe(90);
+  });
+
+  it("egység nélküli címke mellett a csupasz szám nem lesz teherbírás", () => {
+    expect(parseSpecsFromText(spec("Rec. rider weight: 60-110")).maxLoadKg).toBeNull();
+  });
+});
+
+describe("címke egységgel és próza-szó a spec-tábla előtt (Indiana Feather)", () => {
+  const text = [
+    "Thanks to the thickness of 6 ’’ it is stiff and the volume allows a large payload.",
+    "Length CM: 350 cm",
+    "Thickness/Height CM: 15 cm",
+    "Volume L: 307 L",
+    "Product weight: 7 kg",
+    "Rec. rider weight (kg): 50-80 kg",
+    "Construction",
+  ].join("\n");
+
+  it("a spec-sor nyer a prózai szó felett", () => {
+    const specs = parseSpecsFromText(text);
+    expect(specs.thicknessCm).toBe(15);
+    expect(specs.maxLoadKg).toBe(80);
+  });
+});

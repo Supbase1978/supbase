@@ -562,7 +562,7 @@ const SPEC_LABELS = {
   // az a szó szerinti „vastagság": ugyanezen a lapon `Grubość burty` és
   // `Grubość materiału` néven az ANYAG vastagsága áll milliméterben
   // (0,75 mm) — abból 0,08 cm-es deszka lenne.
-  thicknessCm: ["vastagság", "magasság", "thickness", "wysokość"],
+  thicknessCm: ["thickness/height", "vastagság", "magasság", "thickness", "wysokość"],
   // „Űrtartalom (l)" — a magyar boltok gyakoribb szava a térfogatra
   // (F2.1-utó-52, aqualing.hu).
   volumeL: ["térfogat", "űrtartalom", "urtartalom", "volumen", "volume", "pojemność"],
@@ -775,6 +775,29 @@ function valueAfterLabel(
  * („308 lbs / 140 kg"), a kilogramm nyer. Font-átváltás CSAK akkor, ha
  * kilogramm egyáltalán nincs — az veszteségmentes, nem találgatás.
  */
+/**
+ * Az EGYSÉG a CÍMKÉBEN áll, az érték csupasz: „Rec. rider weight (kg): 60-110"
+ * (indiana-paddlesurf.com Le Doigt Carbon, 2026-12-06) — ugyanazon a gyártón a
+ * többi lapon „50-90 kg" áll, ezért a `kg`-t váró minta itt üresen hagyta a
+ * teherbírást. A címke-keresés a zárójeles `(kg)`-t átugorja, az ablak már
+ * csak „: 60-110"-zel indul — ezért a NYERS szövegben ellenőrizzük, hogy
+ * közvetlenül az érték előtt valóban `(kg):` áll. Tartománynál a FELSŐ határ
+ * kell (ld. `parseRiderWeightKg`). Egység-jelölés nélkül SOHA nem találgatunk
+ * (a font-értéket kilogrammnak olvasni biztonsági hiba lenne).
+ */
+function parseKgFromLabel(window: string, text: string): number | null {
+  const match = window.match(
+    /^\s*[:：]\s*(?:(\d+(?:[.,]\d+)?)\s*[-–]\s*)?(\d+(?:[.,]\d+)?)\s*(?:\n|$)/,
+  );
+  if (!match) return null;
+  const first = match[1] ?? match[2] ?? "";
+  const unitInLabel = new RegExp(
+    `\\(\\s*kg\\s*\\)\\s*[:：]\\s*${first.replace(/[.]/g, "\\.")}`,
+    "i",
+  );
+  return unitInLabel.test(text) ? toNumber(match[2] ?? "") : null;
+}
+
 function parseWeightKg(window: string): number | null {
   const head = window.split("\n").slice(0, 2).join("\n");
   // A KIÍRT egységnév ugyanolyan jó, mint a rövidítés. Élesben
@@ -1009,6 +1032,9 @@ function foldForIndex(value: string): string {
   return out;
 }
 
+/** Címke utáni kettőspont, esetleg toldalékkal és/vagy egység-jelöléssel: `súlya:`, `(kg):`, ` cm:`. */
+const COLON_AFTER_LABEL = /^[a-z]{0,3}\s*(?:\(\s*[a-z]{1,4}\s*\)|\s[a-z]{1,2})?\s*[:：]/;
+
 function labelSearch(
   text: string,
   labels: readonly string[],
@@ -1052,7 +1078,13 @@ function labelSearch(
       // A TELJES SZÉLESSÉGŰ kettőspont (U+FF1A) ugyanolyan spec-tábla-jel, mint
       // az ASCII. Élesben (funwaterboard.com): `Capacity： 300 Pounds` — a
       // kínai eredetű sablonok ezt írják, és e nélkül csak a laza menet fogta.
-      if (requireColon && !/^[a-z]{0,3}\s*[:：]/.test(after)) continue;
+      //
+      // A MÉRTÉKEGYSÉG a CÍMKÉBEN is állhat: „Rec. rider weight (kg): 60-110",
+      // „Thickness/Height CM: 15 cm" (indiana-paddlesurf.com, 2026-12-06). Ezt
+      // is kettőspontos címkének vesszük — különben a laza menet a prózában
+      // álló első szót kapja el („…allows a large payload."), és a valódi
+      // sor érték nélkül marad.
+      if (requireColon && !COLON_AFTER_LABEL.test(after)) continue;
       // ZÁRÓJELEN BELÜLI címkeszó nem címke, hanem MAGYARÁZAT.
       if (isInsideParens(text, index)) continue;
 
@@ -1089,7 +1121,7 @@ function labelSearch(
       // az érték a címke UTÁN jön — enélkül a „címke ELŐTT" ág lépne életbe, és
       // a `Dimensions: 11'×30'×6' Capacity：280 Pounds` sorban a MÉRET utolsó
       // darabját (`6'`) venné teherbírásnak (funwaterboard.com).
-      const hasColon = /^\s*[:：]/.test(after);
+      const hasColon = COLON_AFTER_LABEL.test(after);
       const lineStart = folded.lastIndexOf("\n", index) + 1;
       const trailing = hasColon
         ? null
@@ -1546,7 +1578,7 @@ export function parseSpecsFromText(text: string): BoardSpecs {
       WEIGHT_QUALIFIERS,
     );
     if (window === null) continue;
-    specs[key] = parseWeightKg(window);
+    specs[key] = parseWeightKg(window) ?? parseKgFromLabel(window, text);
   }
 
   // AJÁNLOTT EVEZŐS-SÚLY MAGYARUL — és MIÉRT ÜTI a „terhelhetőség" címkét
